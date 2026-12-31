@@ -1,0 +1,284 @@
+import { Button, LineEdit, VerticalBox, HorizontalBox, ScrollView } from "std-widgets.slint";
+
+export struct TvDevice {
+    name: string,
+    ip: string,
+    mac: string,
+}
+
+component RemoteBtn inherits Rectangle {
+    in property <string> label;
+    in property <color> bg: #1e1e2e;
+    in property <color> fg: #cdd6f4;
+    in property <length> font-sz: 14px;
+    callback clicked();
+
+    background: ta.pressed ? bg.darker(0.25) : (ta.has-hover ? bg.brighter(0.15) : bg);
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: #313244;
+
+    Text {
+        text: root.label;
+        color: root.fg;
+        font-size: root.font-sz;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "LG WebOS Remote";
+    preferred-width: 390px;
+    preferred-height: 820px;
+    background: #11111b;
+
+    in-out property <string> status-text: "Disconnected";
+    in-out property <bool> is-connected: false;
+    in-out property <string> ip-input: "";
+    in-out property <string> mac-input: "";
+    in-out property <string> text-input: "";
+    in-out property <bool> touchpad-mode: false;
+    in-out property <[TvDevice]> discovered-tvs: [];
+
+    callback scan-tvs();
+    callback connect-tv(string, string);
+    callback wake-tv(string);
+    callback power-off();
+    callback send-key(string);
+    callback move-cursor(float, float);
+    callback click-cursor();
+    callback volume-up();
+    callback volume-down();
+    callback mute-toggle();
+    callback channel-up();
+    callback channel-down();
+    callback launch-app(string);
+    callback send-text(string);
+
+    ScrollView {
+        VerticalBox {
+            padding: 14px;
+            spacing: 10px;
+
+            // Header & Status
+            HorizontalBox {
+                spacing: 8px;
+                Rectangle {
+                    width: 10px;
+                    height: 10px;
+                    border-radius: 5px;
+                    background: root.is-connected ? #a6e3a1 : #f38ba8;
+                }
+                Text {
+                    text: root.status-text;
+                    color: #cdd6f4;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                RemoteBtn {
+                    label: "Scan";
+                    width: 68px;
+                    height: 34px;
+                    bg: #313244;
+                    clicked => { root.scan-tvs(); }
+                }
+            }
+
+            // Discovered TVs list
+            if root.discovered-tvs.length > 0: VerticalBox {
+                spacing: 4px;
+                padding: 0px;
+                for tv in root.discovered-tvs: RemoteBtn {
+                    label: tv.name + " (" + tv.ip + ")";
+                    height: 36px;
+                    bg: #181825;
+                    clicked => {
+                        root.ip-input = tv.ip;
+                        if (tv.mac != "") {
+                            root.mac-input = tv.mac;
+                        }
+                        root.connect-tv(tv.ip, root.mac-input);
+                    }
+                }
+            }
+
+            // Manual IP & MAC + Connect / WoL
+            HorizontalBox {
+                spacing: 6px;
+                LineEdit {
+                    text <=> root.ip-input;
+                    placeholder-text: "TV IP (e.g. 192.168.1.50)";
+                    horizontal-stretch: 2;
+                }
+                RemoteBtn {
+                    label: "Connect";
+                    width: 82px;
+                    height: 36px;
+                    bg: #89b4fa;
+                    fg: #11111b;
+                    clicked => { root.connect-tv(root.ip-input, root.mac-input); }
+                }
+            }
+
+            HorizontalBox {
+                spacing: 6px;
+                LineEdit {
+                    text <=> root.mac-input;
+                    placeholder-text: "MAC for WoL (AA:BB:CC:DD:EE:FF)";
+                    horizontal-stretch: 2;
+                }
+                RemoteBtn {
+                    label: "Wake";
+                    width: 64px;
+                    height: 36px;
+                    bg: #a6e3a1;
+                    fg: #11111b;
+                    clicked => { root.wake-tv(root.mac-input); }
+                }
+                RemoteBtn {
+                    label: "Power";
+                    width: 64px;
+                    height: 36px;
+                    bg: #f38ba8;
+                    fg: #11111b;
+                    clicked => { root.power-off(); }
+                }
+            }
+
+            // Mode toggle: D-Pad vs Touchpad
+            HorizontalBox {
+                spacing: 8px;
+                RemoteBtn {
+                    label: root.touchpad-mode ? "Switch to D-Pad" : "Switch to Touchpad";
+                    height: 34px;
+                    bg: #313244;
+                    clicked => { root.touchpad-mode = !root.touchpad-mode; }
+                }
+            }
+
+            // D-Pad or Touchpad
+            if !root.touchpad-mode: VerticalBox {
+                spacing: 8px;
+                padding: 4px;
+                HorizontalBox {
+                    alignment: center;
+                    RemoteBtn { label: "▲"; width: 84px; height: 52px; font-sz: 18px; clicked => { root.send-key("UP"); } }
+                }
+                HorizontalBox {
+                    alignment: center;
+                    spacing: 10px;
+                    RemoteBtn { label: "◀"; width: 84px; height: 52px; font-sz: 18px; clicked => { root.send-key("LEFT"); } }
+                    RemoteBtn { label: "OK"; width: 84px; height: 52px; bg: #45475a; clicked => { root.send-key("ENTER"); } }
+                    RemoteBtn { label: "▶"; width: 84px; height: 52px; font-sz: 18px; clicked => { root.send-key("RIGHT"); } }
+                }
+                HorizontalBox {
+                    alignment: center;
+                    RemoteBtn { label: "▼"; width: 84px; height: 52px; font-sz: 18px; clicked => { root.send-key("DOWN"); } }
+                }
+            }
+
+            if root.touchpad-mode: Rectangle {
+                height: 180px;
+                background: #181825;
+                border-radius: 16px;
+                border-width: 1px;
+                border-color: #45475a;
+
+                property <length> last-x: 0px;
+                property <length> last-y: 0px;
+
+                Text {
+                    text: "Touchpad (Drag to move, Tap to click)";
+                    color: #6c7086;
+                    font-size: 13px;
+                }
+
+                TouchArea {
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down) {
+                            parent.last-x = self.mouse-x;
+                            parent.last-y = self.mouse-y;
+                        } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                            root.move-cursor((self.mouse-x - parent.last-x) / 1px, (self.mouse-y - parent.last-y) / 1px);
+                            parent.last-x = self.mouse-x;
+                            parent.last-y = self.mouse-y;
+                        }
+                    }
+                    clicked => { root.click-cursor(); }
+                }
+            }
+
+            // Navigation row: Back, Home, Settings
+            HorizontalBox {
+                spacing: 8px;
+                RemoteBtn { label: "Back"; height: 44px; clicked => { root.send-key("BACK"); } }
+                RemoteBtn { label: "Home"; height: 44px; clicked => { root.send-key("HOME"); } }
+                RemoteBtn { label: "Settings"; height: 44px; clicked => { root.send-key("MENU"); } }
+            }
+
+            // Volume & Channel
+            HorizontalBox {
+                spacing: 8px;
+                RemoteBtn { label: "Vol +"; height: 46px; clicked => { root.volume-up(); } }
+                RemoteBtn { label: "Mute"; height: 46px; bg: #313244; clicked => { root.mute-toggle(); } }
+                RemoteBtn { label: "Ch +"; height: 46px; clicked => { root.channel-up(); } }
+            }
+            HorizontalBox {
+                spacing: 8px;
+                RemoteBtn { label: "Vol -"; height: 46px; clicked => { root.volume-down(); } }
+                RemoteBtn { label: "Ch -"; height: 46px; clicked => { root.channel-down(); } }
+            }
+
+            // Quick Apps: YouTube & Netflix
+            HorizontalBox {
+                spacing: 8px;
+                RemoteBtn {
+                    label: "YouTube";
+                    height: 44px;
+                    bg: #f38ba8;
+                    fg: #11111b;
+                    clicked => { root.launch-app("youtube.leanback.v4"); }
+                }
+                RemoteBtn {
+                    label: "Netflix";
+                    height: 44px;
+                    bg: #eba0ac;
+                    fg: #11111b;
+                    clicked => { root.launch-app("netflix"); }
+                }
+            }
+
+            // Text Input
+            HorizontalBox {
+                spacing: 6px;
+                LineEdit {
+                    text <=> root.text-input;
+                    placeholder-text: "Send text to TV...";
+                    horizontal-stretch: 2;
+                    accepted => {
+                        root.send-text(root.text-input);
+                        root.text-input = "";
+                    }
+                }
+                RemoteBtn {
+                    label: "Send";
+                    width: 70px;
+                    height: 36px;
+                    bg: #89b4fa;
+                    fg: #11111b;
+                    clicked => {
+                        root.send-text(root.text-input);
+                        root.text-input = "";
+                    }
+                }
+            }
+        }
+    }
+}
